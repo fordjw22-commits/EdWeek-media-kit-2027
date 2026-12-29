@@ -688,7 +688,16 @@ $("openVids").onclick = () => openVideo(cur.p);
 $("vdlg").addEventListener("close", () => { stop(); if (location.hash.startsWith("#watch-")) try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} });
 async function findVideos() {
   const ok = await Promise.all(VIDEOS.map(v => fetch("videos/" + encodeURIComponent(v.file), { method: "HEAD" }).then(r => r.ok, () => false))); V = VIDEOS.filter((v, i) => ok[i]);
-  drawVideos(); if (location.hash.startsWith("#watch-")) route();
+  drawVideos(); if (location.hash.startsWith("#watch-")) return route();
+  land(); document.fonts?.ready.then(land);
+}
+/* the videos make the page longer after it opens, so go back to the linked section unless the reader has moved on */
+let moved = !/^navigate$/.test(performance.getEntriesByType?.("navigation")[0]?.type || "navigate");
+["wheel", "pointerdown", "keydown"].forEach(t => addEventListener(t, () => moved = true, { passive: true }));
+addEventListener("hashchange", () => moved = false);
+function land() {
+  const h = decodeURIComponent(location.hash.slice(1)); if (!h || moved) return;
+  (GOALS.some(g => g.id === h) ? $("products") : $("p-" + h) || $(h))?.scrollIntoView({ behavior: "instant" });
 }
 
 /* links into the page: sections, goals (old links too) and single programs */
