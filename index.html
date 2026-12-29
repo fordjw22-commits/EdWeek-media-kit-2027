@@ -158,6 +158,9 @@ dialog.vid{width:min(1120px,calc(100% - 32px));height:auto;max-height:calc(100dv
 .calw .w{padding-block:clamp(44px,5.5vw,68px)}
 .calw .chip,.calw .date{background:var(--bg)}.calw .chip[aria-pressed=true]{background:light-dark(#262b67,#fff)}.calw .date[aria-pressed=true]{background:var(--on)}
 .calw .chip{font-size:14px}
+.pick{display:flex;align-items:center;gap:8px 16px;margin-bottom:14px}.pick span{font-size:15px;color:var(--mut);font-weight:500}
+.every{min-height:48px;padding:10px 26px;border:2px solid var(--head);background:transparent;color:var(--head);font:700 17px/1.2 var(--slab);border-radius:0;white-space:nowrap}.every:hover{background:var(--bg)}.every[aria-pressed=true]{background:var(--head);color:var(--bg)}
+.cpick{margin-top:22px;padding:26px 24px;border:1px dashed var(--mut);font-weight:500}
 table{width:100%;border-collapse:collapse;margin-top:26px}
 th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid light-dark(#b9c6d9,#33479a);vertical-align:middle}
 thead th{font-size:14px;font-weight:800;color:var(--head);border-color:var(--rule);vertical-align:bottom;line-height:1.35}
@@ -232,7 +235,7 @@ ol.rv{margin:0;padding-left:1.5em;display:grid;gap:12px}ol.rv::marker,ol.rv li::
  .dh,.db{padding-inline:16px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-@media print{.vband,.watch,.strip,.top nav,.top .btn,.menu,.dock,.goals,.find,.add,.calf .row,dialog{display:none!important}.p[hidden],[data-g][hidden]{display:block!important}.top{position:static}}
+@media print{.vband,.watch,.strip,.top nav,.top .btn,.menu,.dock,.goals,.pick,.find,.add,.calf .row,dialog{display:none!important}.p[hidden],[data-g][hidden]{display:block!important}.top{position:static}}
 </style>
 </head>
 <body>
@@ -283,9 +286,11 @@ ol.rv{margin:0;padding-left:1.5em;display:grid;gap:12px}ol.rv::marker,ol.rv li::
 <section class="calw" id="calendar" aria-labelledby="ch"><div class="w">
   <div class="sh"><h2 id="ch">Pick a topic from the 2027 editorial calendar</h2>
   <p>Many topics run as a special report, a video and a forum, so you can sponsor one or build a campaign around all three. Tap a date to add it to your shortlist.</p></div>
+  <div class="pick"><button type="button" class="every" data-topic="" aria-pressed="false">All topics</button><span>or choose one or more</span></div>
   <div class="goals scroll" id="topics" role="group" aria-label="Topic"></div>
   <p class="sr" id="tcount" role="status"></p>
-  <table id="cal"><caption class="sr">Topics and dates by sponsorship format</caption><thead></thead><tbody></tbody></table>
+  <p class="cpick" id="cpick">Choose a topic to see its 2027 dates, or All topics to see them all.</p>
+  <table id="cal" hidden><caption class="sr">Topics and dates by sponsorship format</caption><thead></thead><tbody></tbody></table>
   <p class="none" id="cnone" hidden></p>
   <div class="also" id="also"></div>
   <div class="calf">
@@ -524,7 +529,7 @@ const day = iso => iso === "tbd" ? "Date to come" : MON[+iso.slice(5,7)-1] + " "
 const full = iso => iso === "tbd" ? "date to come" : day(iso) + ", " + iso.slice(0,4);
 const open = iso => iso && (iso === "tbd" || iso >= TODAY);
 const prog = id => P.find(p => p.id === id), fmt = id => FORMATS.find(f => f.id === id), theme = id => THEMES.find(t => t.id === id);
-const S = { goal: "all", q: "", topics: [], list: [], prices: CONFIG.showPrices, note: "" };
+const S = { goal: "all", q: "", topics: [], every: false, list: [], prices: CONFIG.showPrices, note: "" };
 const KEY = "edweek-kit-shortlist";
 try { S.list = (JSON.parse(localStorage.getItem(KEY)) || []).filter(valid); } catch (e) {}
 function valid(k) { if (typeof k !== "string") return false; const [a, b, c] = k.split(":"); return a === "p" ? !!prog(b) : a === "c" && !!theme(b) && !!open(theme(b)[c]); }
@@ -593,21 +598,22 @@ function toggle(id, on) {
 }
 
 /* calendar */
-$("topics").innerHTML = `<button type="button" class="chip" data-topic="">All topics</button>` + TOPICS.map(t => `<button type="button" class="chip" data-topic="${t[0]}">${esc(t[1])}</button>`).join("");
+$("topics").innerHTML = TOPICS.map(t => `<button type="button" class="chip" data-topic="${t[0]}">${esc(t[1])}</button>`).join("");
 const calLink = () => CALBASE + (S.topics.length ? "?topics=" + S.topics.join("%2C") : "");
 function drawCal() {
-  const m = THEMES.filter(t => !S.topics.length || t.topics.some(x => S.topics.includes(x)));
+  const on = S.every || S.topics.length > 0, m = THEMES.filter(t => S.every || t.topics.some(x => S.topics.includes(x)));
   const dated = m.filter(t => !t.webinar && FORMATS.some(f => open(t[f.id]) && t[f.id] !== "tbd"));
   const rest = m.filter(t => !dated.includes(t) && FORMATS.some(f => open(t[f.id])));
-  document.querySelectorAll("[data-topic]").forEach(b => b.setAttribute("aria-pressed", b.dataset.topic ? S.topics.includes(b.dataset.topic) : !S.topics.length));
+  document.querySelectorAll("[data-topic]").forEach(b => b.setAttribute("aria-pressed", b.dataset.topic ? S.topics.includes(b.dataset.topic) : S.every));
+  $("cpick").hidden = on; $("calsrc").hidden = $("copyCal").hidden = !on;
   $("cal").hidden = !dated.length;
   $("cal").tBodies[0].innerHTML = dated.map(t => `<tr><th scope="row">${esc(t.t)}${t.sub ? `<small>${esc(t.sub)}</small>` : ""}</th>` + FORMATS.slice(0,3).map(f => open(t[f.id]) ? `<td data-l="${esc(f.name)}">${dateBtn(t, f.id)}</td>` : `<td class="no" data-l="${esc(f.name)}"><span aria-hidden="true">&ndash;</span><span class="sr">None listed</span></td>`).join("") + "</tr>").join("");
-  $("cnone").hidden = dated.length + rest.length > 0;
+  $("cnone").hidden = !on || dated.length + rest.length > 0;
   $("cnone").textContent = "No dated report, video or forum on this topic yet. Webinars can be scheduled by arrangement, so check the full calendar or ask " + R.first + ".";
   $("also").innerHTML = rest.length ? `<h3>${dated.length ? "Also on the calendar" : "On the calendar"}</h3><ul style="display:grid;gap:8px">` + rest.map(t => { const f = FORMATS.find(f => open(t[f.id])); return `<li><div><b>${esc(t.t)}</b><span>${esc(t.kind || f.name)}</span></div>${dateBtn(t, f.id)}</li>`; }).join("") + "</ul>" : "";
   $("live").href = calLink(); $("live").textContent = S.topics.length ? "Open these topics on the calendar" : "Open the full calendar";
   $("calsrc").textContent = `Dates copied from the Education Week editorial calendar on ${CAL_READ}. Titles and publication dates are subject to change. The full calendar also lists ${CAL_WEBINARS} webinar topics scheduled by arrangement. Ask us for current availability.`;
-  $("tcount").textContent = (dated.length + rest.length) + " topics shown";
+  $("tcount").textContent = on ? (n => n + (n === 1 ? " topic" : " topics") + " shown")(dated.length + rest.length) : "No topic chosen";
   marks();
 }
 
@@ -703,7 +709,7 @@ document.addEventListener("click", e => {
   else if (t = c("[data-pick]")) { setHash("watch-" + t.dataset.pick); watch(t.dataset.pick); }
   else if (c("[data-play]")) play();
   else if (t = c("[data-goal]")) { S.goal = t.dataset.goal; S.q = $("q").value = ""; drawList(); setHash(S.goal); }
-  else if (t = c("[data-topic]")) { const v = t.dataset.topic; if (!v) S.topics = []; else S.topics = S.topics.includes(v) ? S.topics.filter(x => x !== v) : [...S.topics, v]; drawCal(); }
+  else if (t = c("[data-topic]")) { const v = t.dataset.topic; if (!v) { S.every = !S.every; S.topics = []; } else { S.every = false; S.topics = S.topics.includes(v) ? S.topics.filter(x => x !== v) : [...S.topics, v]; } drawCal(); }
   else if (t = c("[data-link]")) copy(CONFIG.kitUrl + "#" + t.dataset.link, t, "Link copied");
   else if (t = c("[data-rm]")) { S.list = S.list.filter(k => k !== t.dataset.rm); drawShort(); $("dlg").querySelector("[data-close]").focus(); }
   else if (t = c("[data-close]")) t.closest("dialog").close();
@@ -724,6 +730,10 @@ $("copyCal").onclick = e => copy(calLink(), e.currentTarget, "Calendar link copi
 
 drawPrices(); drawList(); drawCal(); drawShort(); route(); findVideos();
 addEventListener("hashchange", route);
+/* a printed kit lists every date when no topic is chosen */
+let wasNone = false;
+addEventListener("beforeprint", () => { if (wasNone = !S.every && !S.topics.length) { S.every = true; drawCal(); } });
+addEventListener("afterprint", () => { if (wasNone) { S.every = wasNone = false; drawCal(); } });
 
 }
 </script>
